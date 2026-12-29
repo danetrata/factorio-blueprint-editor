@@ -22,9 +22,11 @@ import EDITOR, {
     SPRITE_GENERATION_FAILED,
     type QuickActions,
     Dialog,
+    BlueprintContainer,
 } from '@fbe/editor'
 import { initToasts } from './toasts'
 import { initSettingsPane } from './settingsPane'
+import { createFrameCalls } from './frameCalls'
 import {
     buildShareLink,
     readPageSourceParams,
@@ -262,12 +264,12 @@ let changeBookForIndexSelector: (bpOrBook: Book | Blueprint) => void
 */
 let importGeneration = 0
 
-function importReplace(source?: string): Promise<boolean> {
+function importReplace(source?: string, keepOrigin = false): Promise<boolean> {
     const generation = ++importGeneration
     loadingScreen.show()
 
     return (source !== undefined ? Promise.resolve(source) : navigator.clipboard.readText())
-        .then(getBlueprintOrBookFromSource)
+        .then(s => getBlueprintOrBookFromSource(s, keepOrigin))
         .then(bpOrBook => {
             if (generation !== importGeneration) return false
             return loadBp(bpOrBook).then(() => true)
@@ -504,6 +506,25 @@ editor
                 if (import.meta.env.DEV) {
                     ;(window as any).__fbe_test = testApi
                 }
+                if (import.meta.env.VITE_FRAME_CALLS === 'true') {
+                    const { calls, edited } = createFrameCalls({
+                        editor,
+                        load: source => importReplace(source, true),
+                        read: () => encode(book ?? bp),
+                        onEntityClick: listener => {
+                            BlueprintContainer.onEntityClick = ({ entityNumber }) => {
+                                const { entities } = bp.serialize()
+                                const clicked = entities?.find(
+                                    e => e.entity_number === entityNumber
+                                )
+                                if (clicked) listener(clicked)
+                            }
+                        },
+                    })
+                    onEdit = edited
+                    bp.history.onSettled(edited)
+                    ;(window as any).fbe = calls
+                }
             })
             .catch(error => createErrorMessage('Could not finish starting up.', error))
     })
@@ -533,6 +554,9 @@ window.addEventListener('visibilitychange', () => {
     localStorage.setItem('quickbarItemNames', JSON.stringify(editor.quickbarItems))
 })
 
+/** Set only in a build with VITE_FRAME_CALLS. See frameCalls.ts. */
+let onEdit: (() => void) | undefined
+
 async function loadBp(bpOrBook: Blueprint | Book): Promise<void> {
     const previous = { bp, book }
     if (bpOrBook instanceof Book) {
@@ -558,6 +582,10 @@ async function loadBp(bpOrBook: Blueprint | Book): Promise<void> {
         throw error
     }
     changeBookForIndexSelector(bpOrBook)
+    if (onEdit) {
+        bp.history.onSettled(onEdit)
+        onEdit()
+    }
 
     loadingScreen.hide()
 

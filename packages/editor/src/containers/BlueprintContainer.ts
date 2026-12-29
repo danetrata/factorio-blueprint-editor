@@ -243,6 +243,8 @@ export class BlueprintContainer extends Container {
     buildStart: () => boolean
     buildEnd: () => void
     openEditor: () => boolean
+    /** Tells a page around the editor which entity a click opened. */
+    public static onEntityClick: ((entity: Entity) => void) | undefined
     mineStart: () => boolean
     mineEnd: () => void
     pasteEntitySettingsStart: () => boolean
@@ -461,7 +463,9 @@ export class BlueprintContainer extends Container {
                 }
 
                 Dialog.closeAll()
-                G.UI.createEditor(this.hovered.entity)
+                const entity = this.hovered.entity
+                G.UI.createEditor(entity)
+                BlueprintContainer.onEntityClick?.(entity)
                 return true
             }
             return false

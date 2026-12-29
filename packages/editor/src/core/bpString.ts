@@ -377,7 +377,7 @@ function stripUnknownPrototypes(data: StringData): StrippedNames {
     }
 }
 
-function decode(str: string, loadId: number): Promise<Blueprint | Book> {
+function decode(str: string, loadId: number, keepOrigin: boolean): Promise<Blueprint | Book> {
     return (async () => {
         try {
             const decodedStr = base64ToBytes(str.slice(1))
@@ -440,7 +440,7 @@ function decode(str: string, loadId: number): Promise<Blueprint | Book> {
 
         const bpData = data as StringData
         if (bpData.blueprint_book === undefined) {
-            return new Blueprint(bpData.blueprint)
+            return new Blueprint(bpData.blueprint, keepOrigin)
         } else {
             const hasBlueprint = (entries: IBlueprintBookEntry[] = []): boolean => {
                 for (const entry of entries) {
@@ -468,7 +468,11 @@ async function encode(bpOrBook: Blueprint | Book): Promise<string> {
     return `0${bytesToBase64(new Uint8Array(await new Response(deflated).arrayBuffer()))}`
 }
 
-function getBlueprintOrBookFromSource(source: string | undefined): Promise<Blueprint | Book> {
+/** `keepOrigin` makes an export give back the coordinates of the source. A book does that for its own pages. */
+function getBlueprintOrBookFromSource(
+    source: string | undefined,
+    keepOrigin = false
+): Promise<Blueprint | Book> {
     // Here and not in decode(), which a slow URL reaches long after it was asked for.
     const loadId = ++loadCount
     if (source === undefined) return Promise.resolve(new Blueprint())
@@ -648,7 +652,7 @@ function getBlueprintOrBookFromSource(source: string | undefined): Promise<Bluep
         })
     }
 
-    return bpString.then(str => decode(str, loadId))
+    return bpString.then(str => decode(str, loadId, keepOrigin))
 }
 
 export {

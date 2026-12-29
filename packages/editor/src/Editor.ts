@@ -149,6 +149,15 @@ export class Editor {
         G.UI.showDebuggingLayer = G.debug
     }
 
+    /** Whether the canvas redraws on every frame. A hidden editor can stop, so the others get the time. */
+    public get drawing(): boolean {
+        return G.app.ticker.started
+    }
+    public set drawing(on: boolean) {
+        if (on) G.app.ticker.start()
+        else G.app.ticker.stop()
+    }
+
     public get moveSpeed(): number {
         return G.BPC.moveSpeed
     }

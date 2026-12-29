@@ -1,6 +1,6 @@
 import { Book } from './core/Book'
 import { Blueprint } from './core/Blueprint'
-import { GridPattern } from './containers/BlueprintContainer'
+import { BlueprintContainer, GridPattern } from './containers/BlueprintContainer'
 import type { QuickActions } from './common/globals'
 import {
     registerAction,
@@ -33,6 +33,7 @@ export {
     Book,
     Blueprint,
     GridPattern,
+    BlueprintContainer,
     FD,
     // For settingsPane.ts, which built its module dropdown keys with
     // `localised_name as string` - the same cast this reader replaced in the
