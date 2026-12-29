@@ -296,7 +296,7 @@ test('a rotated paste of a loaded train turns it', async ({ page }) => {
     expect(drawn.filter(digest => digest === west)).toHaveLength(1)
 })
 
-test('Shift+F mirrors a loaded train, in one undo step', async ({ page }) => {
+test('H mirrors a loaded train, in one undo step', async ({ page }) => {
     await suppressOverlays(page)
     await waitForEditor(page)
     await loadBlueprint(page, WEST_TRAIN)
@@ -305,7 +305,7 @@ test('Shift+F mirrors a loaded train, in one undo step', async ({ page }) => {
     await dragAcrossTrain(page, 'Alt')
     // off the train, so nothing is hovered or carried
     await page.mouse.move(one.x, one.y + 200)
-    await page.keyboard.press('Shift+KeyF')
+    await page.keyboard.press('KeyH')
     expect(await exportedOrientations(page)).toEqual([0.25, 0.25])
 
     await page.keyboard.down('Control')

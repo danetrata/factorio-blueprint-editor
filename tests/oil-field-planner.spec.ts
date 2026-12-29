@@ -45,6 +45,9 @@ test('G opens the planner with the blueprint in #source= and no opener', async (
     )
 
     const popupPromise = page.waitForEvent('popup')
+    await page.evaluate(() =>
+        (window as any).__fbe_test.rebindAction('openOilFieldPlanner', 'KeyG')
+    )
     await page.keyboard.press('KeyG')
     const popup = await popupPromise
     await popup.waitForURL(`${PLANNER}#source=*`)
@@ -74,10 +77,13 @@ test('G with no pumpjacks warns and opens nothing', async ({ page }) => {
 
     let popups = 0
     page.on('popup', () => popups++)
+    await page.evaluate(() =>
+        (window as any).__fbe_test.rebindAction('openOilFieldPlanner', 'KeyG')
+    )
     await page.keyboard.press('KeyG')
 
     await expect
         .poll(() => toastsSoFar(page))
-        .toEqual(['toasts-warning | Place pumpjacks first: G opens them in the oil field planner.'])
+        .toEqual(['toasts-warning | Place pumpjacks first. The oil field planner needs them.'])
     expect(popups).toBe(0)
 })

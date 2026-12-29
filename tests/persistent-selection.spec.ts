@@ -209,8 +209,8 @@ for (const includeSurvivors of [false, true]) {
 
         expect(await modeOf(page)).not.toBe('SELECT')
         expect(await selected(page)).toEqual(includeSurvivors ? [1, 2, 3] : [])
-        await page.keyboard.press('Shift+KeyF')
-        await page.keyboard.press('Shift+KeyG')
+        await page.keyboard.press('KeyH')
+        await page.keyboard.press('KeyV')
         await page.keyboard.press('Escape')
         expect(await selected(page)).toEqual([])
         await altSelect(page, 1, 2)
@@ -333,7 +333,7 @@ test('a drag onto an occupied tile shows blocked and does not commit', async ({ 
     expect(await blocked(page, 1)).toBe(false)
 })
 
-for (const key of ['KeyF', 'KeyG']) {
+for (const key of ['KeyH', 'KeyV']) {
     test(`${key} turns a flipped storage tank a quarter and undo restores it`, async ({ page }) => {
         await openEditorWith(
             page,
@@ -354,11 +354,11 @@ for (const key of ['KeyF', 'KeyG']) {
         expect(await selected(page)).toEqual([1])
         const rev = await revision(page)
 
-        await page.keyboard.press(`Shift+${key}`)
+        await page.keyboard.press(key)
         expect((await exported()).direction).toBe(4)
         expect(await revision(page)).toBe(rev + 1)
 
-        await page.keyboard.press(`Shift+${key}`)
+        await page.keyboard.press(key)
         expect(await exported()).toEqual(before)
         await page.keyboard.press('Control+KeyZ')
         expect((await exported()).direction).toBe(4)
@@ -367,7 +367,7 @@ for (const key of ['KeyF', 'KeyG']) {
     })
 }
 
-test('Shift+F mirrors the selection in place, in one undo step', async ({ page }) => {
+test('H mirrors the selection in place, in one undo step', async ({ page }) => {
     await openEditorWithChests(page)
     await altSelect(page, 1, 2)
 
@@ -377,9 +377,7 @@ test('Shift+F mirrors the selection in place, in one undo step', async ({ page }
 
     // pointer off the chests so nothing is hovered or carried
     await page.mouse.move(one.x, one.y + 240)
-    await page.keyboard.down('Shift')
-    await page.keyboard.press('KeyF')
-    await page.keyboard.up('Shift')
+    await page.keyboard.press('KeyH')
 
     // about the pair's own centre, so the two swap x and keep y
     expect(await positionOf(page, 1)).toEqual(two)
@@ -396,8 +394,8 @@ test('Shift+F mirrors the selection in place, in one undo step', async ({ page }
     Direction 8 is the one the pre-#387 guard got wrong on both axes.
 */
 for (const [key, directions] of [
-    ['KeyG', [8, 4, 0, 12]],
-    ['KeyF', [0, 12, 8, 4]],
+    ['KeyV', [8, 4, 0, 12]],
+    ['KeyH', [0, 12, 8, 4]],
 ] as const) {
     for (const [index, direction] of [0, 4, 8, 12].entries()) {
         if (direction !== 8) continue
@@ -429,13 +427,13 @@ for (const [key, directions] of [
             await altSelectAround(page, await screenOf(page, 1))
             expect(await selected(page)).toEqual([1])
 
-            await page.keyboard.press(`Shift+${key}`)
+            await page.keyboard.press(key)
             const mirrored = await exported()
             expect(mirrored.direction ?? 0).toBe(directions[index])
             expect(mirrored.input_priority).toBe('left')
             expect(mirrored.output_priority).toBe('right')
 
-            await page.keyboard.press(`Shift+${key}`)
+            await page.keyboard.press(key)
             expect(await exported()).toEqual(before)
         })
     }
@@ -451,7 +449,7 @@ for (const [key, directions] of [
     still shows, so the redraw itself rests on the `mirror` event
     EntityContainer listens for.
 */
-test('Shift+F mirrors a pumpjack and redraws it flipped, in one undo step', async ({ page }) => {
+test('H mirrors a pumpjack and redraws it flipped, in one undo step', async ({ page }) => {
     await openEditorWith(
         page,
         encode({
@@ -474,7 +472,7 @@ test('Shift+F mirrors a pumpjack and redraws it flipped, in one undo step', asyn
     expect(await selected(page)).toEqual([1])
     const rev = await revision(page)
 
-    await page.keyboard.press('Shift+KeyF')
+    await page.keyboard.press('KeyH')
     expect((await exported()).mirror).toBe(true)
     expect((await exported()).direction ?? 0).toBe(0)
     expect(await flippedSheets()).toBeGreaterThan(0)
@@ -610,9 +608,7 @@ test('mirroring a curved rail keeps the position grid on its new footprint', asy
     // pointer off the rail so nothing is hovered or carried
     await page.mouse.move(rail.x, rail.y + 300)
     const rev = await revision(page)
-    await page.keyboard.down('Shift')
-    await page.keyboard.press('KeyG')
-    await page.keyboard.up('Shift')
+    await page.keyboard.press('KeyV')
     // one committed step - the mirror really did write direction 2 -> 6
     expect(await revision(page)).toBe(rev + 1)
 

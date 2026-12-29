@@ -35,6 +35,14 @@ const mode = (page: Page): Promise<string> =>
 const saved = (page: Page): Promise<string | null> =>
     page.evaluate(() => localStorage.getItem('keybinds2'))
 
+test('Alt + R holds a red wire and puts it back', async ({ page }) => {
+    await load(page)
+    await page.keyboard.press('Alt+KeyR')
+    expect(await mode(page)).toBe('PAINT')
+    await page.keyboard.press('Alt+KeyR')
+    expect(await mode(page)).not.toBe('PAINT')
+})
+
 /** By element, since suppressOverlays leaves the pane under the canvas. */
 async function openControls(page: Page): Promise<void> {
     await page.evaluate(() => {

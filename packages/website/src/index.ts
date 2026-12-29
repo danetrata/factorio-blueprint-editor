@@ -316,7 +316,7 @@ const OIL_FIELD_PLANNER = 'https://oilfieldplanner.factorygamefan.com/oil-field'
 function openOilFieldPlanner(): void {
     if (bp.entities.find(e => e.name === 'pumpjack') === undefined) {
         createToast({
-            text: 'Place pumpjacks first: G opens them in the oil field planner.',
+            text: 'Place pumpjacks first. The oil field planner needs them.',
             type: 'warning',
         })
         return
@@ -1376,7 +1376,7 @@ function registerActions(): void {
     })
 
     EDITOR.registerAction('openOilFieldPlanner', {
-        trigger: { code: 'KeyG' },
+        // No key of its own, because G is the game's rail layer switch.
         callbacks: {
             onPress: () => {
                 openOilFieldPlanner()

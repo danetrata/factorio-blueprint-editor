@@ -688,6 +688,16 @@ export class Editor {
     }
 
     private initActions(): void {
+        // The game swaps Control for Command on a Mac in these shortcuts only.
+        const mac = /Mac|iPhone|iPad/.test(navigator.platform)
+        const ctrl = mac ? { command: true } : { control: true }
+        const holdWire = (wire: string) => (): boolean => {
+            const held = G.BPC.mode === EditorMode.PAINT && G.BPC.painting.getItemName() === wire
+            if (held) G.BPC.painting.destroy()
+            else G.BPC.spawnPaintContainer(wire)
+            return true
+        }
+
         G.actions = new ActionRegistry({
             // NONE -> PAN
             pan: {
@@ -782,6 +792,21 @@ export class Editor {
                     onPress: () => G.BPC.enterDeleteMode(),
                     onRelease: () => G.BPC.exitDeleteMode(),
                 },
+            },
+            copperWire: {
+                trigger: { code: 'KeyC' },
+                modifiers: { alt: true },
+                callbacks: { onPress: holdWire('copper-wire') },
+            },
+            redWire: {
+                trigger: { code: 'KeyR' },
+                modifiers: { alt: true },
+                callbacks: { onPress: holdWire('red-wire') },
+            },
+            greenWire: {
+                trigger: { code: 'KeyG' },
+                modifiers: { alt: true },
+                callbacks: { onPress: holdWire('green-wire') },
             },
             // any -> SELECT; the swept entities stay selected after release
             selectGroup: {
@@ -939,9 +964,8 @@ export class Editor {
             },
             flipHorizontal: {
                 trigger: {
-                    code: 'KeyF',
+                    code: 'KeyH',
                 },
-                modifiers: { shift: true },
                 callbacks: {
                     onPress: () => {
                         G.BPC.flip(false)
@@ -951,9 +975,8 @@ export class Editor {
             },
             flipVertical: {
                 trigger: {
-                    code: 'KeyG',
+                    code: 'KeyV',
                 },
-                modifiers: { shift: true },
                 callbacks: {
                     onPress: () => {
                         G.BPC.flip(true)
@@ -974,26 +997,28 @@ export class Editor {
             },
             increaseTileBuildingArea: {
                 trigger: {
-                    code: 'BracketRight',
+                    code: 'NumpadAdd',
                 },
+                second: 'Equal',
                 callbacks: {
                     onPress: () => {
-                        if (G.BPC.paintContainer instanceof PaintTileContainer) {
-                            G.BPC.paintContainer.increaseSize()
-                        }
+                        // False without a tile in hand, which leaves the key to the zoom.
+                        if (!(G.BPC.paintContainer instanceof PaintTileContainer)) return false
+                        G.BPC.paintContainer.increaseSize()
                         return true
                     },
                 },
             },
             decreaseTileBuildingArea: {
                 trigger: {
-                    code: 'BracketLeft',
+                    code: 'NumpadSubtract',
                 },
+                second: 'Minus',
                 callbacks: {
                     onPress: () => {
-                        if (G.BPC.paintContainer instanceof PaintTileContainer) {
-                            G.BPC.paintContainer.decreaseSize()
-                        }
+                        // False without a tile in hand, which leaves the key to the zoom.
+                        if (!(G.BPC.paintContainer instanceof PaintTileContainer)) return false
+                        G.BPC.paintContainer.decreaseSize()
                         return true
                     },
                 },
@@ -1002,7 +1027,8 @@ export class Editor {
                 trigger: {
                     code: 'KeyZ',
                 },
-                modifiers: { control: true },
+                modifiers: ctrl,
+                second: mac ? 'Control+KeyZ' : undefined,
                 callbacks: {
                     onPress: () => {
                         G.bp.history.undo()
@@ -1012,9 +1038,10 @@ export class Editor {
             },
             redo: {
                 trigger: {
-                    code: 'KeyY',
+                    code: mac ? 'KeyZ' : 'KeyY',
                 },
-                modifiers: { control: true },
+                modifiers: mac ? { shift: true, command: true } : { control: true },
+                second: mac ? 'Control+KeyY' : 'Control+Shift+KeyZ',
                 callbacks: {
                     onPress: () => {
                         G.bp.history.redo()
@@ -1087,29 +1114,34 @@ export class Editor {
                 callbacks: { onPress: () => bindKeyToSlot(4) },
             },
             quickbar6: {
-                trigger: { code: 'Digit1' },
-                modifiers: { shift: true },
+                trigger: { code: 'Digit6' },
                 callbacks: { onPress: () => bindKeyToSlot(5) },
             },
             quickbar7: {
-                trigger: { code: 'Digit2' },
-                modifiers: { shift: true },
+                trigger: { code: 'Digit7' },
                 callbacks: { onPress: () => bindKeyToSlot(6) },
             },
             quickbar8: {
-                trigger: { code: 'Digit3' },
-                modifiers: { shift: true },
+                trigger: { code: 'Digit8' },
                 callbacks: { onPress: () => bindKeyToSlot(7) },
             },
             quickbar9: {
-                trigger: { code: 'Digit4' },
-                modifiers: { shift: true },
+                trigger: { code: 'Digit9' },
                 callbacks: { onPress: () => bindKeyToSlot(8) },
             },
             quickbar10: {
-                trigger: { code: 'Digit5' },
-                modifiers: { shift: true },
+                trigger: { code: 'Digit0' },
                 callbacks: { onPress: () => bindKeyToSlot(9) },
+            },
+            quickbarPage1: {
+                trigger: { code: 'Digit1' },
+                modifiers: { shift: true },
+                callbacks: { onPress: () => showQuickbarPage(1) },
+            },
+            quickbarPage2: {
+                trigger: { code: 'Digit2' },
+                modifiers: { shift: true },
+                callbacks: { onPress: () => showQuickbarPage(2) },
             },
             changeActiveQuickbar: {
                 trigger: { code: 'KeyX' },
@@ -1124,6 +1156,14 @@ export class Editor {
 
         const bindKeyToSlot = (slot: number): boolean => {
             G.UI.quickbarPanel.bindKeyToSlot(slot)
+            return true
+        }
+
+        const showQuickbarPage = (page: number): boolean => {
+            const panel = G.UI.quickbarPanel
+            for (let i = 0; i < panel.pages.length && panel.pages[0] !== page; i++) {
+                panel.changeActiveQuickbar()
+            }
             return true
         }
 
@@ -1148,6 +1188,8 @@ export class Editor {
             if (e.repeat) return
             if (e.target instanceof HTMLInputElement) return
             if (e.target instanceof HTMLTextAreaElement) return
+            // Alt + C is a shortcut, so letting Alt go must not toggle the details.
+            if (e.altKey && e.key !== 'Alt') infoOverlayTaps.clear()
             G.actions.pressKey(e)
         }
 

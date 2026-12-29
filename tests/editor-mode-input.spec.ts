@@ -287,7 +287,7 @@ test('flipping a paste with the pointer off the canvas keeps it', async ({ page 
     await page.mouse.move(OFF_CANVAS.x, OFF_CANVAS.y)
     expect(await paintVisible(page)).toBe(false)
 
-    await page.keyboard.press('Shift+KeyF')
+    await page.keyboard.press('KeyH')
 
     // flippedEntities has no visibility check, so this survives. It is the
     // sibling that shows the check on rotatedEntities is not load-bearing.

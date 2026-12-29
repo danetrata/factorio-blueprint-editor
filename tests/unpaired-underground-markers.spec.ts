@@ -217,7 +217,7 @@ test('a group mirror leaves a pair that flipped together unmarked, and so does u
     const before = await positionOf(page, 1)
     const at = await screenOf(page, 1)
     await page.mouse.move(at.x, at.y + 240)
-    await page.keyboard.press('Shift+KeyF')
+    await page.keyboard.press('KeyH')
 
     // mirrored about the row's own centre, so the input lands where the belt was
     await expect.poll(() => positionOf(page, 1)).toEqual({ x: before.x + 3, y: before.y })

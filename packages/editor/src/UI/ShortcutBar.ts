@@ -284,17 +284,26 @@ export class ShortcutBar extends Panel {
                     actions: ['showInfo', 'showInfoRight'],
                 },
             },
-            { slot: new WireSlot(WIRES[0], 'copper-wire'), hover: { name: 'Make copper wire' } },
+            {
+                slot: new WireSlot(WIRES[0], 'copper-wire'),
+                hover: { name: 'Make copper wire', actions: ['copperWire'] },
+            },
             {
                 slot: new ActionSlot('import-string', () => G.UI.toggleImportDialog()),
                 hover: { name: 'Import string' },
             },
-            { slot: new WireSlot(WIRES[1], 'red-wire'), hover: { name: 'Make red wire' } },
+            {
+                slot: new WireSlot(WIRES[1], 'red-wire'),
+                hover: { name: 'Make red wire', actions: ['redWire'] },
+            },
             {
                 slot: new ActionSlot('export-string', () => G.UI.toggleExportDialog()),
                 hover: { name: 'Export string' },
             },
-            { slot: new WireSlot(WIRES[2], 'green-wire'), hover: { name: 'Make green wire' } },
+            {
+                slot: new WireSlot(WIRES[2], 'green-wire'),
+                hover: { name: 'Make green wire', actions: ['greenWire'] },
+            },
             {
                 slot: new ActionSlot('undo', () => G.bp.history.undo()),
                 hover: { name: 'Undo', actions: ['undo'] },

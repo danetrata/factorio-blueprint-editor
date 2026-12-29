@@ -155,15 +155,18 @@ async function nextFrames(page: import('@playwright/test').Page): Promise<void> 
     )
 }
 
+// The editor's undo and redo use Command on a Mac, as the game's do.
+const MAC = process.platform === 'darwin'
+
 const HOVER_TEXTS: [col: number, row: number, text: string][] = [
     [0, 0, 'Toggle "Alt-mode" (Left Alt or Right Alt)'],
-    [0, 1, 'Make copper wire'],
+    [0, 1, 'Make copper wire (Alt + C)'],
     [1, 0, 'Import string'],
-    [1, 1, 'Make red wire'],
+    [1, 1, 'Make red wire (Alt + R)'],
     [2, 0, 'Export string'],
-    [2, 1, 'Make green wire'],
-    [3, 0, 'Undo (Control + Z)'],
-    [3, 1, 'Redo (Control + Y)'],
+    [2, 1, 'Make green wire (Alt + G)'],
+    [3, 0, MAC ? 'Undo (Command + Z)' : 'Undo (Control + Z)'],
+    [3, 1, MAC ? 'Redo (Shift + Command + Z)' : 'Redo (Control + Y)'],
     [4, 0, 'Flip blueprint horizontally'],
     [4, 1, 'Flip blueprint vertically'],
     [5, 0, 'Rotate blueprint 90° counterclockwise'],
