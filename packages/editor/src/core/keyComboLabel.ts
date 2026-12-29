@@ -4,15 +4,17 @@
 
     The key names follow the `[control-keys]` section of Factorio 2.0.77's
     `core/locale/en/core.cfg`: `Control`, `Left Alt`, `Spacebar`,
-    `Numpad 1` and so on. The modifier stays `Control` on a Mac too, because
-    the editor's Control binding is the Control key there as well, not
-    Command.
+    `Numpad 1` and so on. `Control` is the Control key on a Mac too, and
+    `Command` is a modifier of its own.
 */
 
 const NAMED: Readonly<Record<string, string>> = {
     Control: 'Control',
     Shift: 'Shift',
     Alt: 'Alt',
+    Command: 'Command',
+    MetaLeft: 'Left Command',
+    MetaRight: 'Right Command',
     AltLeft: 'Left Alt',
     AltRight: 'Right Alt',
     ControlLeft: 'Left Control',
@@ -68,6 +70,7 @@ function keyName(part: string): string {
 
 /** `Control+KeyZ` -> `Control + Z`. */
 export function keyComboLabel(keyCombo: string): string {
+    if (keyCombo === '') return 'Not set'
     return keyCombo.split('+').map(keyName).join(' + ')
 }
 

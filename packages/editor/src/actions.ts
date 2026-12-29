@@ -9,7 +9,7 @@ export enum MouseButton {
 }
 
 // https://developer.mozilla.org/en-US/docs/Web/API/UI_Events/Keyboard_event_key_values
-type ModifierKey = 'Control' | 'Shift' | 'Alt'
+type ModifierKey = 'Control' | 'Shift' | 'Alt' | 'Meta'
 
 /**
  * Intersection of codes emitted by Firefox and Chrome on all platforms listed on
@@ -132,6 +132,8 @@ interface Modifiers {
     control?: boolean
     shift?: boolean
     alt?: boolean
+    /** The Command key on a Mac, and the Windows key elsewhere. */
+    command?: boolean
 }
 
 interface Callbacks {
@@ -157,19 +159,23 @@ type ITrigger = IMouseTrigger | IKeyboardTrigger
 type TriggerEvent = PointerEvent | KeyboardEvent
 
 interface IAction {
-    trigger: ITrigger
+    /** Absent for an action that has no key until the person sets one. */
+    trigger?: ITrigger
     modifiers?: Modifiers
+    /** A second key for the same action, as the game allows. */
+    second?: string
     callbacks: Callbacks
     modifierCallbacks?: Callbacks
 }
 
 export class ActionRegistry {
     private actions: Map<string, Action>
-    private sortedActions: Action[]
+    private sortedActions: { action: Action; binding: Binding }[]
     private modifiers = {
         control: false,
         shift: false,
         alt: false,
+        command: false,
     }
 
     public constructor(actions: Record<string, IAction>) {
@@ -179,7 +185,7 @@ export class ActionRegistry {
         this.actions = new Map(
             Object.entries(actions).map(([k, v]) => [k, new Action(k, v, onKeyComboChange)])
         )
-        this.sortedActions = [...this.actions.values()]
+        this.sortedActions = []
         this.sort()
     }
 
@@ -189,7 +195,6 @@ export class ActionRegistry {
         }
         const a = new Action(name, action, onKeyComboChange)
         this.actions.set(name, a)
-        this.sortedActions.push(a)
         this.sort()
     }
     /**
@@ -207,7 +212,9 @@ export class ActionRegistry {
     }
 
     private sort() {
-        this.sortedActions.sort((a, b) => b.nrOfModifiers() - a.nrOfModifiers())
+        this.sortedActions = [...this.actions.values()]
+            .flatMap(action => action.bindings.map(binding => ({ action, binding })))
+            .sort((a, b) => nrOfModifiers(b.binding) - nrOfModifiers(a.binding))
     }
 
     public pressButton(e: PointerEvent): void {
@@ -221,16 +228,18 @@ export class ActionRegistry {
         if (this.isModifier(e.key)) {
             this.setModifiers(e.key, true)
 
-            for (const action of this.sortedActions) {
-                if (action.pressMod(this.modifiers, e.key)) return
+            for (const { action, binding } of this.sortedActions) {
+                if (action.pressMod(this.modifiers, e.key, binding)) return
             }
         }
         this.press(e)
     }
     public releaseKey(e: KeyboardEvent): void {
         if (this.isModifier(e.key)) {
-            for (const action of this.sortedActions) {
+            for (const action of this.actions.values()) {
                 action.releaseMod(e.key)
+                // macOS sends no keyup for a key let go while Command is down.
+                if (e.key === 'Meta') action.releaseKeys()
             }
 
             this.setModifiers(e.key, false)
@@ -239,25 +248,30 @@ export class ActionRegistry {
     }
 
     private press(e: TriggerEvent): void {
-        for (const action of this.sortedActions) {
-            if (action.press(this.modifiers, e)) {
+        let matched = 0
+        for (const { action, binding } of this.sortedActions) {
+            // An unused Control + V must not fall through to V.
+            if (nrOfModifiers(binding) < matched) return
+            if (!action.matches(this.modifiers, e, binding)) continue
+            if (action.press(this.modifiers, e, binding)) {
                 if (e instanceof KeyboardEvent) {
                     e.preventDefault()
                 }
                 return
             }
+            if (!isMouse(binding.trigger)) matched = nrOfModifiers(binding)
         }
     }
     private release(e: TriggerEvent): void {
         // e.preventDefault()
 
-        for (const action of this.sortedActions) {
+        for (const action of this.actions.values()) {
             action.release(e)
         }
     }
 
     private isModifier(key: string): key is ModifierKey {
-        return key === 'Control' || key === 'Shift' || key === 'Alt'
+        return key === 'Control' || key === 'Shift' || key === 'Alt' || key === 'Meta'
     }
     private setModifiers(key: ModifierKey, value: boolean): void {
         switch (key) {
@@ -270,6 +284,9 @@ export class ActionRegistry {
             case 'Alt':
                 this.modifiers.alt = value
                 break
+            case 'Meta':
+                this.modifiers.command = value
+                break
         }
     }
 
@@ -277,8 +294,9 @@ export class ActionRegistry {
         this.modifiers.control = false
         this.modifiers.shift = false
         this.modifiers.alt = false
+        this.modifiers.command = false
 
-        for (const action of this.sortedActions) {
+        for (const action of this.actions.values()) {
             action.forceRelease()
         }
     }
@@ -288,33 +306,100 @@ function isMouse(trigger: ITrigger): trigger is IMouseTrigger {
     return 'button' in trigger
 }
 
+interface Binding {
+    trigger: ITrigger
+    modifiers: Modifiers
+}
+
+const MODIFIERS = [
+    ['Control', 'control'],
+    ['Shift', 'shift'],
+    ['Alt', 'alt'],
+    ['Command', 'command'],
+] as const
+
+const CLIPBOARD: ReadonlySet<string> = new Set(['KeyC', 'KeyV'])
+
+const BUTTONS: Readonly<Record<string, MouseButton>> = {
+    ClickL: MouseButton.Left,
+    ClickM: MouseButton.Middle,
+    ClickR: MouseButton.Right,
+    Click4: MouseButton.Fourth,
+    Click5: MouseButton.Fifth,
+}
+
+function nrOfModifiers({ modifiers }: Binding): number {
+    return MODIFIERS.filter(([, field]) => modifiers[field]).length
+}
+
+function hasModifier({ modifiers }: Binding, key: ModifierKey): boolean {
+    return modifiers[key === 'Meta' ? 'command' : (key.toLowerCase() as keyof Modifiers)] ?? false
+}
+
+function hasModifiers({ trigger, modifiers }: Binding, held: Modifiers): boolean {
+    // Command belongs to the browser's own shortcuts unless a binding names it.
+    if (held.command && !modifiers.command && !isMouse(trigger) && !trigger.code.startsWith('Meta'))
+        return false
+    // Control + C and Control + V are the page's clipboard keys, so they must not run C or V.
+    if (held.control && !modifiers.control && !isMouse(trigger) && CLIPBOARD.has(trigger.code))
+        return false
+    return MODIFIERS.every(([, field]) => !modifiers[field] || held[field])
+}
+
+function comboOf(binding: Binding | undefined): string {
+    if (!binding) return ''
+    const { trigger, modifiers } = binding
+    const last = isMouse(trigger)
+        ? Object.keys(BUTTONS).find(name => BUTTONS[name] === trigger.button)
+        : trigger.code
+    return [...MODIFIERS.filter(([, f]) => modifiers[f]).map(([name]) => name), last].join('+')
+}
+
+/** Undefined for a combo that cannot be read, and null for '', which is no key. */
+function parseCombo(combo: string): Binding | null | undefined {
+    if (combo === '') return null
+    const parts = combo.split('+')
+    const last = parts.pop()
+    if (!last) return undefined
+    const modifiers: Modifiers = {}
+    for (const part of parts) {
+        const found = MODIFIERS.find(([name]) => name === part)
+        if (!found) return undefined
+        modifiers[found[1]] = true
+    }
+    const trigger = Object.hasOwn(BUTTONS, last)
+        ? { button: BUTTONS[last] }
+        : { code: last as KeyCode }
+    return { trigger, modifiers }
+}
+
+function triggerMatches({ trigger }: Binding, e: TriggerEvent): boolean {
+    if ('button' in e) return isMouse(trigger) && e.button === trigger.button
+    return !isMouse(trigger) && e.code === trigger.code
+}
+
 class Action {
     public readonly name: string
-    private readonly defaultKeyCombo: string
-    private trigger: ITrigger
-    private modifiers?: Modifiers
+    private readonly defaults: readonly [string, string]
+    private first: Binding | undefined
+    private second: Binding | undefined
     private callbacks: Callbacks
     private modifierCallbacks?: Callbacks
     /*
-        The release callback of a press currently being held, rather than a
-        boolean saying there is one. `isActive = succeeded && !!onRelease` and
-        the later `if (isActive) callbacks.onRelease()` were the same invariant
-        stated twice, in two methods, in a form the compiler could not check -
-        holding the callback makes it one statement that it can. Undefined
-        covers both "nothing held" and "held, but this action has no release",
-        which the boolean also conflated and which callers never told apart.
+        The binding and release callback of a press being held. Undefined
+        covers "nothing held" and "held, but this action has no release".
     */
-    private activeRelease: (() => void) | undefined
-    private activeModifierRelease: (() => void) | undefined
+    private active: { binding: Binding; release: () => void } | undefined
+    private activeModifier: { binding: Binding; release: () => void } | undefined
     private onKeyComboChange: () => void
 
     public constructor(name: string, data: IAction, onKeyComboChange: () => void) {
         this.name = name
-        this.trigger = data.trigger
-        this.modifiers = data.modifiers
+        this.first = data.trigger && { trigger: data.trigger, modifiers: data.modifiers ?? {} }
+        this.second = parseCombo(data.second ?? '') ?? undefined
         this.callbacks = data.callbacks
         this.modifierCallbacks = data.modifierCallbacks
-        this.defaultKeyCombo = this.keyCombo
+        this.defaults = [this.keyCombo, this.secondKeyCombo]
         this.onKeyComboChange = onKeyComboChange
     }
 
@@ -325,207 +410,104 @@ class Action {
             .replace(/(\b\w)/, c => c.toUpperCase())
     }
 
-    public get keyCombo(): string {
-        let out = ''
-        const add = (name: string) => {
-            if (out !== '') {
-                out += '+'
-            }
-            out += name
-        }
-        if (this.modifiers) {
-            if (this.modifiers.control) {
-                add('Control')
-            }
-            if (this.modifiers.shift) {
-                add('Shift')
-            }
-            if (this.modifiers.alt) {
-                add('Alt')
-            }
-        }
-        const getTriggerName = (): string => {
-            if (isMouse(this.trigger)) {
-                switch (this.trigger.button) {
-                    case MouseButton.Left:
-                        return 'ClickL'
-                    case MouseButton.Middle:
-                        return 'ClickM'
-                    case MouseButton.Right:
-                        return 'ClickR'
-                    case MouseButton.Fourth:
-                        return 'Click4'
-                    case MouseButton.Fifth:
-                        return 'Click5'
-                }
-            } else {
-                return this.trigger.code
-            }
-        }
-        add(getTriggerName())
-        return out
+    public get bindings(): Binding[] {
+        return [this.first, this.second].filter(b => b !== undefined)
     }
 
+    /** The first key, such as `Control+KeyZ`. An empty string is no key. */
+    public get keyCombo(): string {
+        return comboOf(this.first)
+    }
     public set keyCombo(value: string) {
-        const parts = value.split('+')
-        // Undefined for a part that is not a modifier name, which the loop below
-        // already treats as "this whole combo is unparseable" and bails on.
-        const getModifier = (name: string): keyof Modifiers | undefined => {
-            switch (name) {
-                case 'Control':
-                    return 'control'
-                case 'Shift':
-                    return 'shift'
-                case 'Alt':
-                    return 'alt'
-            }
-        }
-        const modifiers: Modifiers = {}
-        for (const part of parts.slice(0, -1)) {
-            const mod = getModifier(part)
-            if (!mod) {
-                return
-            }
-            modifiers[mod] = true
-        }
+        const binding = parseCombo(value)
+        if (binding === undefined) return
+        this.forceRelease()
+        this.first = binding ?? undefined
+        this.onKeyComboChange()
+    }
 
-        const last = parts[parts.length - 1]
-        // Undefined for the empty name, which is what an unbound combo
-        // serialises to - `if (!trigger) return` below is what handles it.
-        const getTrigger = (name: string): ITrigger | undefined => {
-            switch (name) {
-                case 'ClickL':
-                    return { button: MouseButton.Left }
-                case 'ClickM':
-                    return { button: MouseButton.Middle }
-                case 'ClickR':
-                    return { button: MouseButton.Right }
-                case 'Click4':
-                    return { button: MouseButton.Fourth }
-                case 'Click5':
-                    return { button: MouseButton.Fifth }
-                case '':
-                    return undefined
-                default:
-                    return { code: name as KeyCode }
-            }
-        }
-        const trigger = getTrigger(last)
-        if (!trigger) {
-            return
-        }
-
-        this.modifiers = modifiers
-        this.trigger = trigger
+    public get secondKeyCombo(): string {
+        return comboOf(this.second)
+    }
+    public set secondKeyCombo(value: string) {
+        const binding = parseCombo(value)
+        if (binding === undefined) return
+        this.forceRelease()
+        this.second = binding ?? undefined
         this.onKeyComboChange()
     }
 
     public get usesDefaultKeyCombo(): boolean {
-        return this.keyCombo === this.defaultKeyCombo
+        return this.keyCombo === this.defaults[0]
+    }
+    public get usesDefaultSecondKeyCombo(): boolean {
+        return this.secondKeyCombo === this.defaults[1]
     }
 
     public resetKeyCombo(): void {
-        this.keyCombo = this.defaultKeyCombo
+        ;[this.keyCombo, this.secondKeyCombo] = this.defaults
     }
 
-    private hasModifier(modifier: ModifierKey): boolean {
-        if (!this.modifiers) return false
-        // Every field of Modifiers is optional, and an absent one means the
-        // action does not require that modifier - the same answer as false.
-        switch (modifier) {
-            case 'Control':
-                return this.modifiers.control ?? false
-            case 'Shift':
-                return this.modifiers.shift ?? false
-            case 'Alt':
-                return this.modifiers.alt ?? false
-        }
+    public matches(modifiers: Modifiers, e: TriggerEvent, binding: Binding): boolean {
+        return triggerMatches(binding, e) && hasModifiers(binding, modifiers)
     }
 
-    private hasModifiers(modifiers: Modifiers): boolean {
-        if (!this.modifiers) return true
-        if (this.modifiers.control && !modifiers.control) return false
-        if (this.modifiers.shift && !modifiers.shift) return false
-        if (this.modifiers.alt && !modifiers.alt) return false
-        return true
-    }
-
-    public nrOfModifiers(): number {
-        if (!this.modifiers) return 0
-        let count = 0
-        if (this.modifiers.control) count += 1
-        if (this.modifiers.shift) count += 1
-        if (this.modifiers.alt) count += 1
-        return count
-    }
-
-    public press(modifiers: Modifiers, e: TriggerEvent): boolean {
-        if (!this.triggerMatches(e)) return false
-        if (!this.hasModifiers(modifiers)) return false
+    public press(modifiers: Modifiers, e: TriggerEvent, binding = this.first): boolean {
+        if (!binding || !this.matches(modifiers, e, binding)) return false
 
         /*
-            Normally `activeRelease` is already undefined here - the matching
-            up/keyup already ran `forceReleaseB`. It can survive when that
-            release was filtered instead of dispatched (Editor.ts's `keyup`
-            skips events targeted at an input or textarea), in which case the
-            line below would silently overwrite the pending callback and it
-            would never run at all. Firing it first is what a filtered
-            release owes it, rather than a bare assert that the filtering
-            cannot actually guarantee (issue #389).
+            A release can still be pending here when the editor filtered the
+            keyup, because the keyup went to an input. Run that release first,
+            or the line below overwrites the callback (issue #389).
         */
-        this.forceReleaseB()
+        this.releaseKeys(true)
 
         const succeeded = this.callbacks.onPress()
-        this.activeRelease = succeeded ? this.callbacks.onRelease : undefined
+        const release = this.callbacks.onRelease
+        this.active = succeeded && release ? { binding, release } : undefined
         return succeeded
     }
     public release(e: TriggerEvent): void {
-        if (this.triggerMatches(e)) this.forceReleaseB()
+        if (this.active && triggerMatches(this.active.binding, e)) this.releaseKeys(true)
     }
-    private triggerMatches(e: TriggerEvent): boolean {
-        function isMouseEvent(e: TriggerEvent): e is PointerEvent {
-            return 'button' in e
-        }
-
-        if (isMouseEvent(e)) {
-            return isMouse(this.trigger) && e.button === this.trigger.button
-        } else {
-            return !isMouse(this.trigger) && e.code === this.trigger.code
-        }
-    }
-    private forceReleaseB(): void {
-        if (this.activeRelease) {
-            this.activeRelease()
-            this.activeRelease = undefined
-        }
+    /** Ends a held press. Leaves a mouse button alone unless told otherwise. */
+    public releaseKeys(mouseToo = false): void {
+        if (!this.active || (!mouseToo && isMouse(this.active.binding.trigger))) return
+        const { release } = this.active
+        this.active = undefined
+        release()
     }
 
-    public pressMod(modifiers: Modifiers, modifier: ModifierKey): boolean {
-        if (!this.modifierCallbacks) return false
-        if (!this.hasModifier(modifier)) return false
-        if (!this.hasModifiers(modifiers)) return false
+    public pressMod(modifiers: Modifiers, modifier: ModifierKey, binding = this.first): boolean {
+        if (!this.modifierCallbacks || !binding) return false
+        if (!hasModifier(binding, modifier)) return false
+        if (!hasModifiers(binding, modifiers)) return false
 
         this.forceReleaseM()
 
         const succeeded = this.modifierCallbacks.onPress()
-        this.activeModifierRelease = succeeded ? this.modifierCallbacks.onRelease : undefined
+        const release = this.modifierCallbacks.onRelease
+        this.activeModifier = succeeded && release ? { binding, release } : undefined
         return succeeded
     }
     public releaseMod(modifier: ModifierKey): void {
-        if (this.hasModifier(modifier)) this.forceReleaseM()
+        if (this.activeModifier && hasModifier(this.activeModifier.binding, modifier))
+            this.forceReleaseM()
     }
     private forceReleaseM(): void {
-        if (this.activeModifierRelease) {
-            this.activeModifierRelease()
-            this.activeModifierRelease = undefined
-        }
+        const held = this.activeModifier
+        this.activeModifier = undefined
+        held?.release()
     }
 
     public forceRelease(): void {
-        this.forceReleaseB()
+        this.releaseKeys(true)
         this.forceReleaseM()
     }
 }
+
+/** What marks a stored entry as the action's second key. */
+const SECOND = '.second'
 
 function registerAction(name: string, action: IAction): void {
     G.actions.add(name, action)
@@ -550,7 +532,8 @@ function importKeybinds(keybinds: Record<string, string> | undefined): void {
     if (!keybinds) return
 
     for (const [name, kc] of Object.entries(keybinds)) {
-        const action = G.actions.get(name)
+        const second = name.endsWith(SECOND)
+        const action = G.actions.get(second ? name.slice(0, -SECOND.length) : name)
         /*
             Skip rather than throw. These names come from localStorage and
             outlive the action list that produced them, so an action renamed or
@@ -564,7 +547,8 @@ function importKeybinds(keybinds: Record<string, string> | undefined): void {
             console.warn(`Ignoring stored keybind for unknown action "${name}".`)
             continue
         }
-        action.keyCombo = kc
+        if (second) action.secondKeyCombo = kc
+        else action.keyCombo = kc
     }
 }
 
@@ -573,6 +557,9 @@ function exportKeybinds(): Record<string, string> {
     G.actions.forEach(action => {
         if (!action.usesDefaultKeyCombo) {
             changedKeybinds[action.name] = action.keyCombo
+        }
+        if (!action.usesDefaultSecondKeyCombo) {
+            changedKeybinds[action.name + SECOND] = action.secondKeyCombo
         }
     })
     return changedKeybinds
