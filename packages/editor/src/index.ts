@@ -57,6 +57,7 @@ export {
 }
 // For packages/website, which builds the object Editor.init now requires.
 export type { QuickActions }
+export type { DifferenceMarks } from './core/differenceShapes'
 export default {
     registerAction,
     forEachAction,

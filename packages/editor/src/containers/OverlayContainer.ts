@@ -706,6 +706,11 @@ export class OverlayContainer extends Container {
         this.unpairedMarkers.visible = this.entityInfos.visible
     }
 
+    /** Hides the red boxes, for a view where red means a removed building. */
+    public hideUnpairedMarkers(): void {
+        this.unpairedMarkers.visible = false
+    }
+
     /**
      * The marker for a lone underground; `EntityContainer` decides when one is
      * needed and owns the result. Labelled with the entity number for

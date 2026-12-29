@@ -10,10 +10,12 @@ import 'pixi.js/basis'
 import { Application, Container, TextureSource, setBasisTranscoderPath, Assets } from 'pixi.js'
 import basisTranscoderJS from './basis/transcoder.1.16.4.js?url'
 import basisTranscoderWASM from './basis/transcoder.1.16.4.wasm?url'
+import type { DifferenceMarks } from './core/differenceShapes'
 import { loadData } from './core/factorioData'
 import G, { Logger, QuickActions } from './common/globals'
 import { Blueprint } from './core/Blueprint'
 import { BlueprintContainer, EditorMode, GridPattern } from './containers/BlueprintContainer'
+import { DifferenceContainer } from './containers/DifferenceContainer'
 import { EntityContainer } from './containers/EntityContainer'
 import { PaintTileContainer } from './containers/PaintTileContainer'
 import { UIContainer } from './UI/UIContainer'
@@ -147,6 +149,55 @@ export class Editor {
         G.UI = new UIContainer()
         G.app.stage.addChild(G.UI)
         G.UI.showDebuggingLayer = G.debug
+    }
+
+    /** Leaves only the canvas, for a page that shows a blueprint and moves the view itself. */
+    public hideInterface(): void {
+        G.UI.visible = false
+    }
+
+    private differences: DifferenceContainer | undefined
+
+    /** Marks what a comparison found, and tells how many of the buildings are not in the editor. */
+    public markDifferences(marks: DifferenceMarks): number {
+        if (this.differences && !this.differences.destroyed) this.differences.destroy(true)
+        this.differences = new DifferenceContainer(G.bp, marks)
+        this.differences.fit(this.viewportScale)
+        G.BPC.addChild(this.differences)
+        G.BPC.overlayContainer.hideUnpairedMarkers()
+        return this.differences.missing
+    }
+
+    /** Takes the marks off the building at a place of the file. No place brings them back. */
+    public revealAt(place: IPoint | undefined): void {
+        const { x, y } = G.bp.origin
+        this.differences?.reveal(place && { x: (place.x + x) * 32, y: (place.y + y) * 32 })
+    }
+
+    /** Gives the number of the building at a place of the file. */
+    public entityAt(place: IPoint): number | undefined {
+        const { x, y } = G.bp.origin
+        return G.bp.entityPositionGrid.getEntityAtPosition({ x: place.x + x, y: place.y + y })
+            ?.entityNumber
+    }
+
+    /** The edges of the drawn blueprint, in the coordinates of its file. */
+    public get blueprintBounds(): { left: number; top: number; right: number; bottom: number } {
+        const { x, y } = G.bp.origin
+        const box = G.BPC.getBlueprintBounds()
+        return {
+            left: box.left / 32 - x,
+            top: box.top / 32 - y,
+            right: box.right / 32 - x,
+            bottom: box.bottom / 32 - y,
+        }
+    }
+
+    /** Puts a place of the file in the middle of the canvas. */
+    public lookAt(place: IPoint, scale: number): void {
+        const { x, y } = G.bp.origin
+        G.BPC.lookAt({ x: (place.x + x) * 32, y: (place.y + y) * 32 }, scale)
+        this.differences?.fit(scale)
     }
 
     public get moveSpeed(): number {

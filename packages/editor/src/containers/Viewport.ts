@@ -15,6 +15,8 @@ export class Viewport {
     private scaleCenterY = 0
     private origTransform = new Matrix()
     private transform = new Matrix()
+    /** A view that comes from outside, with the world point in the middle and the scale. */
+    private fixed: { x: number; y: number; scale: number } | undefined
 
     /*
         The zoom ceiling used to arrive as a constructor argument, which
@@ -30,6 +32,21 @@ export class Viewport {
     }
 
     private _updateMatrix(): void {
+        if (this.fixed) {
+            const { x, y, scale } = this.fixed
+            const { x: width, y: height } = this.viewPortSize
+            this.origTransform = new Matrix(
+                scale,
+                0,
+                0,
+                scale,
+                width / 2 - x * scale,
+                height / 2 - y * scale
+            )
+            this.transform = this.origTransform.clone()
+            return
+        }
+
         // Accumulate zoom transformations.
         // origTransform is an intermediate accumulative matrix used for tracking the current zoom target.
         this.origTransform.append(new Matrix(1, 0, 0, 1, this.scaleCenterX, this.scaleCenterY))
@@ -90,6 +107,15 @@ export class Viewport {
         }
 
         this.transform.translate(this.positionX, this.positionY)
+    }
+
+    /**
+     * Puts a world point in the middle, and keeps it there through a resize. The edges
+     * of the world do not stop this view, so two editors can always show the same place.
+     */
+    public lookAt(point: IPoint, scale: number): void {
+        this.fixed = { ...point, scale }
+        this.dirty = true
     }
 
     public centerViewPort(focusObjectSize: IPoint, offset: IPoint): void {

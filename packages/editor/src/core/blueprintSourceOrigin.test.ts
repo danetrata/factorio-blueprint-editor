@@ -181,3 +181,20 @@ it('a book page keeps its place after a spell in relative snapping', () => {
         { x: 8.5, y: 3.5 },
     ])
 })
+
+it.each([false, true])('origin leads from a place in the file to the editor, kept: %s', keep => {
+    const entities = CHESTS.map((position, i) => ({
+        entity_number: i + 1,
+        name: 'wooden-chest',
+        position: { x: position.x + 40, y: position.y - 9 },
+    }))
+    const bp = new Blueprint({ entities } as Partial<IBlueprint>, keep)
+    expect(bp.origin).not.toEqual({ x: 0, y: 0 })
+    for (const { entity_number, position } of entities) {
+        const { x, y } = bp.origin
+        expect(bp.entities.get(entity_number)?.position).toEqual({
+            x: position.x + x,
+            y: position.y + y,
+        })
+    }
+})

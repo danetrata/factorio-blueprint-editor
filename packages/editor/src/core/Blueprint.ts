@@ -229,6 +229,9 @@ class Blueprint extends EventEmitter<BlueprintEvents> {
      */
     private readonly sourceOrigin: IPoint | undefined
 
+    /** What the load added to each position of the file. An export can use another center. */
+    public readonly origin: IPoint = { x: 0, y: 0 }
+
     private readonly layoutStore: { layout?: Layout } = {}
     private turnPivot: IPoint | undefined
 
@@ -266,6 +269,7 @@ class Blueprint extends EventEmitter<BlueprintEvents> {
             }
 
             const offset = getOffset(data)
+            this.origin = offset
             if (keepOrigin || (data['snap-to-grid'] && data['absolute-snapping'])) {
                 this.sourceOrigin = offset
             }

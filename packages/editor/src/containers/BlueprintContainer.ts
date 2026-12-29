@@ -1353,6 +1353,11 @@ export class BlueprintContainer extends Container {
         }
     }
 
+    /** Shows the world point in the middle of the canvas, from now on without the pointer. */
+    public lookAt(point: IPoint, scale: number): void {
+        this.viewport.lookAt(point, scale)
+    }
+
     /** Moves the view by a distance in tiles, so that what moved stays in place on the screen. */
     public follow(moved: IPoint): void {
         const scale = this.viewport.getCurrentScale() * 32
