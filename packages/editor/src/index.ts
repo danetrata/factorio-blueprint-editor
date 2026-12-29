@@ -9,6 +9,7 @@ import {
     importKeybinds,
     exportKeybinds,
 } from './actions'
+import { keyComboLabel } from './core/keyComboLabel'
 import { Editor } from './Editor'
 import FD, { localisedName } from './core/factorioData'
 import { OverlayContainer } from './containers/OverlayContainer'
@@ -63,4 +64,5 @@ export default {
     resetKeybinds,
     importKeybinds,
     exportKeybinds,
+    keyComboLabel,
 }

@@ -25,6 +25,7 @@ import EDITOR, {
 } from '@fbe/editor'
 import { initToasts } from './toasts'
 import { initSettingsPane } from './settingsPane'
+import { openControls } from './controlsDialog'
 import {
     buildShareLink,
     readPageSourceParams,
@@ -455,7 +456,9 @@ editor
 
         registerActions()
 
-        changeBookForIndexSelector = initSettingsPane(editor, selectBookIndex).changeBook
+        changeBookForIndexSelector = initSettingsPane(editor, selectBookIndex, () =>
+            editControls()
+        ).changeBook
 
         getBlueprintOrBookFromSource(bpSource)
             .catch(error => createBPImportError(error))
@@ -1382,6 +1385,16 @@ function registerActions(): void {
         },
     })
 
+    EDITOR.registerAction('showHelp', {
+        trigger: { code: 'KeyI' },
+        callbacks: {
+            onPress: () => {
+                element('info-panel').classList.toggle('active')
+                return true
+            },
+        },
+    })
+
     EDITOR.registerAction('takePicture', {
         trigger: { code: 'KeyS' },
         modifiers: { control: true },
@@ -1393,28 +1406,25 @@ function registerActions(): void {
     window.addEventListener('keydown', e => {
         if (e.target instanceof HTMLInputElement) return
         if (e.target instanceof HTMLTextAreaElement) return
-        const infoPanel = element('info-panel')
-        if (e.key === 'i') {
-            if (infoPanel.classList.contains('active')) {
-                infoPanel.classList.remove('active')
-            } else {
-                infoPanel.classList.add('active')
-            }
-        } else if (e.key === 'Escape') {
-            infoPanel.classList.remove('active')
-        }
+        if (e.key === 'Escape') element('info-panel').classList.remove('active')
     })
 
     EDITOR.importKeybinds(storedJson<Record<string, string>>('keybinds2'))
 
-    window.addEventListener('visibilitychange', () => {
-        const keybinds = EDITOR.exportKeybinds()
-        if (Object.keys(keybinds).length) {
-            localStorage.setItem('keybinds2', JSON.stringify(keybinds))
-        } else {
-            localStorage.removeItem('keybinds2')
-        }
-    })
+    window.addEventListener('visibilitychange', storeKeybinds)
+}
+
+function storeKeybinds(): void {
+    const keybinds = EDITOR.exportKeybinds()
+    if (Object.keys(keybinds).length) {
+        localStorage.setItem('keybinds2', JSON.stringify(keybinds))
+    } else {
+        localStorage.removeItem('keybinds2')
+    }
+}
+
+function editControls(): void {
+    openControls(storeKeybinds)
 }
 
 /**
@@ -1503,7 +1513,7 @@ function createWelcomeMessage(): void {
                 '> To access the inventory and start building press E\n' +
                 '> To import/export a blueprint string use ctrl/cmd + C/V\n' +
                 '> For more info press I\n' +
-                '> Also check out the settings area',
+                '> Open Settings and press Edit Controls to change the keys',
             timeout: 30000,
         })
     }, 1000)

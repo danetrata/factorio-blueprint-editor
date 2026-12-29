@@ -1,5 +1,5 @@
 import { GUI } from 'dat.gui'
-import EDITOR, { Blueprint, Book, GridPattern, Editor } from '@fbe/editor'
+import { Blueprint, Book, GridPattern, Editor } from '@fbe/editor'
 
 GUI.TEXT_CLOSED = 'Close Settings'
 GUI.TEXT_OPEN = 'Open Settings'
@@ -10,7 +10,8 @@ const isDarkColor = (color: number): boolean => color === COLOR_DARK
 
 export function initSettingsPane(
     editor: Editor,
-    changeBookIndex: (index: number) => void
+    changeBookIndex: (index: number) => void,
+    openControls: () => void
 ): {
     changeBook: (bpOrBook: Book | Blueprint) => void
 } {
@@ -167,26 +168,7 @@ export function initSettingsPane(
     // moved to the oil field planner; drop what it saved.
     localStorage.removeItem('oilOutpostSettings')
 
-    // Keybinds folder
-    const keybindsFolder = gui.addFolder('Keybinds')
-
-    EDITOR.forEachAction(action => {
-        const name = action.prettyName
-        if (name.includes('Quickbar')) return
-        keybindsFolder.add(action, 'keyCombo').name(name).listen()
-    })
-
-    const quickbarFolder = keybindsFolder.addFolder('Quickbar')
-
-    EDITOR.forEachAction(action => {
-        const name = action.prettyName
-        if (!name.includes('Quickbar')) return
-        quickbarFolder.add(action, 'keyCombo').name(name).listen()
-    })
-
-    keybindsFolder
-        .add({ resetDefaults: () => EDITOR.resetKeybinds() }, 'resetDefaults')
-        .name('Reset Defaults')
+    gui.add({ openControls }, 'openControls').name('Edit Controls')
 
     return { changeBook }
 }

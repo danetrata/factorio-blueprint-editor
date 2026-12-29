@@ -452,3 +452,91 @@ html {
         transform: translateX(100%);
     }
 }
+
+#controls-dialog {
+    box-sizing: border-box;
+    width: min(760px, 94vw);
+    max-height: 90vh;
+    flex-direction: column;
+    padding: 18px;
+    border: 1px solid #555;
+    border-radius: 6px;
+    background: #313031;
+    color: #eee;
+    font-size: 14px;
+}
+#controls-dialog[open] {
+    display: flex;
+}
+#controls-dialog::backdrop {
+    background: #000a;
+}
+#controls-dialog h2 {
+    margin: 0;
+    font-size: 18px;
+}
+#controls-dialog h3 {
+    margin: 16px 0 4px;
+    color: #ffe6c0;
+    font-size: 14px;
+}
+#controls-dialog p {
+    flex: none;
+    height: 44px;
+    margin: 8px 0;
+    overflow: auto;
+}
+#controls-dialog footer {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 14px;
+}
+#controls-dialog button {
+    padding: 5px 10px;
+    border: 1px solid #666;
+    border-radius: 4px;
+    background: #3a393a;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+.controls-list {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+}
+.controls-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 200px 200px 64px;
+    align-items: center;
+    gap: 8px;
+    padding: 3px 0;
+}
+.controls-key {
+    display: flex;
+    gap: 2px;
+}
+.controls-key button:first-child {
+    flex: 1;
+    min-width: 0;
+}
+#controls-dialog .controls-key .waiting {
+    background: #ffa200;
+    color: #111;
+}
+#controls-dialog .controls-key .unset {
+    color: #999;
+}
+#controls-dialog .controls-clear {
+    padding: 5px 7px;
+    border-color: transparent;
+    background: none;
+}
+@media (max-width: 680px) {
+    .controls-row {
+        grid-template-columns: 1fr 1fr 64px;
+    }
+    .controls-row > span:first-child {
+        grid-column: 1 / -1;
+    }
+}
