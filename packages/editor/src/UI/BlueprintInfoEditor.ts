@@ -8,6 +8,7 @@ import { Slot } from './controls/Slot'
 import { TextInput } from './controls/TextInput'
 import F from './controls/functions'
 import { BlueprintAlignment } from './BlueprintAlignment'
+import { colors } from './style'
 
 const ICON_INDICES = [1, 2, 3, 4] as const
 
@@ -67,6 +68,19 @@ class BlueprintIconSlot extends Slot<undefined> {
 export const ALIGNMENT_X = 12
 export const ALIGNMENT_Y = 278
 
+const WIDTH = 360
+/** The least height. In a taller window, the alignment section moves down by the difference. */
+export const HEIGHT = ALIGNMENT_Y + BlueprintAlignment.HEIGHT + 12
+/** How many times its least size the window can have. */
+const MAX_GROWTH = 2
+const DESCRIPTION_HEIGHT = 70
+
+/** Steps of 20 px, because DrawRectangle keeps a texture for every size it draws. */
+function grownSize(size: number, room: number): number {
+    const extra = Math.min(size * MAX_GROWTH, room) - size
+    return size + Math.max(0, Math.floor(extra / 20) * 20)
+}
+
 /**
  * Editor for the blueprint's own name, icons, description, and grid
  * alignment - as opposed to every other Dialog in `editors/`, which edits
@@ -85,9 +99,12 @@ export const ALIGNMENT_Y = 278
  */
 export class BlueprintInfoEditor extends Dialog {
     private readonly m_Blueprint: Blueprint
+    private readonly m_NameInput: TextInput
+    private readonly m_DescriptionInput: TextInput
+    private readonly m_Alignment: BlueprintAlignment
 
     public constructor(blueprint: Blueprint) {
-        super(360, ALIGNMENT_Y + BlueprintAlignment.HEIGHT + 12, 'Blueprint Info')
+        super(WIDTH, HEIGHT, 'Blueprint Info')
 
         this.m_Blueprint = blueprint
 
@@ -125,7 +142,7 @@ export class BlueprintInfoEditor extends Dialog {
             500,
             false,
             true,
-            70
+            DESCRIPTION_HEIGHT
         )
         descriptionInput.position.set(12, 188)
         this.addChild(descriptionInput)
@@ -141,6 +158,30 @@ export class BlueprintInfoEditor extends Dialog {
         const alignment = new BlueprintAlignment(blueprint)
         alignment.position.set(ALIGNMENT_X, ALIGNMENT_Y)
         this.addChild(alignment)
+
+        this.m_NameInput = nameInput
+        this.m_DescriptionInput = descriptionInput
+        this.m_Alignment = alignment
+        this.setPosition()
+    }
+
+    /** Grows the window and its text fields to MAX_GROWTH or the space above the bottom bars. The text keeps its size. */
+    protected override setPosition(): void {
+        // Panel calls this before the fields exist.
+        if (this.m_NameInput && this.m_DescriptionInput && this.m_Alignment) {
+            const width = grownSize(WIDTH, G.app.screen.width)
+            const height = grownSize(HEIGHT, G.UI.bottomBarsTop())
+            const { color, alpha, border } = colors.dialog.background
+            this.resizeTo(width, height, color, alpha, border)
+            this.m_NameInput.setInputStyle('width', `${width - 24}px`)
+            this.m_DescriptionInput.setInputStyle('width', `${width - 24}px`)
+            this.m_DescriptionInput.setInputStyle(
+                'height',
+                `${DESCRIPTION_HEIGHT + height - HEIGHT}px`
+            )
+            this.m_Alignment.y = ALIGNMENT_Y + height - HEIGHT
+        }
+        super.setPosition()
     }
 
     private onBlueprintChange<T extends EventEmitter.EventNames<BlueprintEvents>>(

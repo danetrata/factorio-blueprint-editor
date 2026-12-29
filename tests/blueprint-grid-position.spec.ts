@@ -367,7 +367,16 @@ test("placing or deleting an entity while the dialog is open keeps Grid position
         blurring it afterwards would have committed that stale reading as a
         fresh target (#243 review).
     */
-    await loadBlueprint(page, TWO_CHESTS)
+    // Far enough apart that the window does not cover the chest to delete.
+    const farApart = encode({
+        item: 'blueprint',
+        version: version(2, 0, 55),
+        entities: [
+            { entity_number: 1, name: 'wooden-chest', position: { x: 0.5, y: 0.5 } },
+            { entity_number: 2, name: 'wooden-chest', position: { x: 30.5, y: 0.5 } },
+        ],
+    })
+    await loadBlueprint(page, farApart)
     const align = await openBlueprintInfo(page)
     await enableSnapToGrid(page, align)
     const before = await gridPositionFields(page)

@@ -1,4 +1,4 @@
-import { ALIGNMENT_X, ALIGNMENT_Y } from '../../packages/editor/src/UI/BlueprintInfoEditor'
+import { ALIGNMENT_X, ALIGNMENT_Y, HEIGHT } from '../../packages/editor/src/UI/BlueprintInfoEditor'
 
 type Page = import('@playwright/test').Page
 
@@ -40,7 +40,9 @@ export async function openBlueprintInfo(page: Page): Promise<{ x: number; y: num
         return rect.x >= d.x && rect.y >= d.y
     }, dialog)
 
-    return { x: dialog.x + ALIGNMENT_X, y: dialog.y + ALIGNMENT_Y }
+    // The section sits at the bottom, so it moves down as the window grows.
+    const grown = dialog.height - HEIGHT
+    return { x: dialog.x + ALIGNMENT_X, y: dialog.y + ALIGNMENT_Y + grown }
 }
 
 /** Ticks the "Snap to grid" checkbox at BlueprintAlignment's own (0, 0). */

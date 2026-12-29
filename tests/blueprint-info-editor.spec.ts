@@ -562,3 +562,34 @@ test('closing the dialog with a field still focused commits that field on every 
     await page.keyboard.press('Control+KeyZ')
     expect((await exportedLabel(page)).label).toBe(before.label)
 })
+
+/** The size of the window, of its Description field, and of the text in that field. */
+const sizes = (page: Page) =>
+    page.evaluate(() => {
+        const { width, height } = window.__fbe_test.topDialogBounds()
+        const field = [...document.querySelectorAll('textarea')].find(el => el.style.cssText !== '')
+        if (!field) throw new Error('no description field')
+        return {
+            width,
+            height,
+            field: { width: field.offsetWidth, height: field.offsetHeight },
+            font: getComputedStyle(field).fontSize,
+        }
+    })
+
+test('the window and its fields grow with the screen, and the text keeps its size', async ({
+    page,
+}) => {
+    await page.setViewportSize({ width: 370, height: 500 })
+    await openBlueprintInfo(page)
+    const small = await sizes(page)
+    expect(small.width).toBe(360)
+
+    await page.setViewportSize({ width: 1600, height: 1300 })
+    await expect.poll(async () => (await sizes(page)).width).toBe(720)
+    const large = await sizes(page)
+    expect(large.height).toBeGreaterThan(small.height)
+    expect(large.field.width - small.field.width).toBe(large.width - small.width)
+    expect(large.field.height - small.field.height).toBe(large.height - small.height)
+    expect(large.font).toBe(small.font)
+})

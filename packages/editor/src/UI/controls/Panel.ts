@@ -15,7 +15,7 @@ import F from './functions'
  */
 export abstract class Panel extends Container {
     /** Background Graphic */
-    private readonly m_Background: Sprite
+    private m_Background: Sprite
 
     private _setPosition: () => void
 
@@ -94,6 +94,20 @@ export abstract class Panel extends Container {
     /** Height of the Control */
     public get height(): number {
         return this.m_Background.height
+    }
+
+    /** Replaces the background with one of another size, because a stretched one has a blurred border. */
+    protected resizeTo(
+        width: number,
+        height: number,
+        background: number,
+        alpha: number,
+        border: number
+    ): void {
+        if (width === this.width && height === this.height) return
+        this.m_Background.destroy()
+        this.m_Background = F.DrawRectangle(width, height, background, alpha, border, false)
+        this.addChildAt(this.m_Background, 0)
     }
 
     /** Called by when the browser is resized */
