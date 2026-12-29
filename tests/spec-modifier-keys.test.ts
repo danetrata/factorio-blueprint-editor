@@ -121,6 +121,20 @@ interface AllowedChord {
 */
 const ALLOWLIST: AllowedChord[] = [
     {
+        file: 'copy-cut-paste.spec.ts',
+        chord: 'Control+KeyZ',
+        reason:
+            "drives the editor's own undo keybind through actions.ts. The spec opens no " +
+            'dialog, so no DOM input has focus.',
+    },
+    {
+        file: 'cut-wires.spec.ts',
+        chord: 'Control+KeyZ',
+        reason:
+            "drives the editor's own undo keybind through actions.ts, which has no " +
+            'Meta binding. The spec opens no dialog, so no DOM input has focus.',
+    },
+    {
         file: 'chest-filters.spec.ts',
         chord: 'Control+KeyZ',
         reason:

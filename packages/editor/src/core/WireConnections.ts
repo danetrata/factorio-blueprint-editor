@@ -42,6 +42,19 @@ export interface IDrawableConnection {
     cps: [IConnectionPoint, IConnectionPoint]
 }
 
+/** A circuit wire from a cut entity to one the cut left behind. */
+export interface IOutsideWire {
+    color: WireColor
+    inside: IEntityConnectionPoint
+    outside: IEntityConnectionPoint
+}
+
+/** Entity numbers mean nothing in another blueprint, so the wires name theirs. */
+export interface IOutsideWires {
+    bp: Blueprint
+    wires: readonly IOutsideWire[]
+}
+
 export interface WireConnectionsEvents {
     create: [hash: string, connection: IConnection]
     remove: [hash: string, connection: IConnection]
@@ -386,6 +399,22 @@ export class WireConnections extends EventEmitter<WireConnectionsEvents> {
 
     public getEntityConnections(entityNumber: number): IConnection[] {
         return this.connections.getEntityConnections(entityNumber)
+    }
+
+    /** Copper is left out: a pasted pole wires itself to the poles in reach. */
+    public getOutsideWires(entities: readonly Entity[]): IOutsideWires {
+        const selected = new Set(entities.map(e => e.entityNumber))
+        const wires = [...selected].flatMap(entityNumber =>
+            this.getEntityConnections(entityNumber)
+                .filter(c => c.color !== 'copper')
+                .map(({ color, cps: [a, b] }) =>
+                    a.entityNumber === entityNumber
+                        ? { color, inside: a, outside: b }
+                        : { color, inside: b, outside: a }
+                )
+                .filter(wire => !selected.has(wire.outside.entityNumber))
+        )
+        return { bp: this.bp, wires }
     }
 
     // post 2.0

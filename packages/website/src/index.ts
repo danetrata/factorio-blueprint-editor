@@ -624,10 +624,12 @@ document.addEventListener('copy', (e: ClipboardEvent) => {
 document.addEventListener('paste', (e: ClipboardEvent) => {
     if (!clipboardShortcutsBelongToCanvas()) return
     e.preventDefault()
-    // Fire-and-forget, same as before importReplace reported success/failure
-    // to its callers - this one has nothing to do with the resolved value,
-    // unlike ImportDialog's Replace button.
-    void importReplace(e.clipboardData?.getData('text/plain') || undefined)
+    /*
+        Pasting never replaces a blueprint in the game, so the string goes on the
+        cursor. An empty editor has nothing to lose and loads the string.
+    */
+    const text = e.clipboardData?.getData('text/plain') || undefined
+    void (bp.isEmpty() ? importReplace(text) : importAppend(text))
 })
 
 /*
@@ -999,6 +1001,8 @@ const testApi = {
         so a spec cannot read them from the page (issue #342).
     */
     marqueeCountText: () => editor.selectionCountText,
+    /** The wires a held cut draws to the buildings it left. See tests/cut-wires.spec.ts. */
+    outsideWirePreviews: () => editor.outsideWirePreviews,
     billOfMaterialsTally: () => editor.billOfMaterials,
     billOfMaterialsDrawn: () => editor.billOfMaterialsSlots,
     /*
@@ -1501,7 +1505,7 @@ function createWelcomeMessage(): void {
         createToast({
             text:
                 '> To access the inventory and start building press E\n' +
-                '> To import/export a blueprint string use ctrl/cmd + C/V\n' +
+                '> To copy, cut and paste buildings use ctrl/cmd + C/X/V\n' +
                 '> For more info press I\n' +
                 '> Also check out the settings area',
             timeout: 30000,

@@ -421,6 +421,11 @@ export class Editor {
         return G.BPC.overlayContainer.selectionCountText
     }
 
+    /** How many wires to outside buildings a held cut shows. See tests/cut-wires.spec.ts. */
+    public get outsideWirePreviews(): number {
+        return G.BPC.outsideWirePreviews
+    }
+
     /** How many dialogs are open. See tests/chest-editor.spec.ts. */
     public get openDialogCount(): number {
         return G.UI.openDialogCount
@@ -688,6 +693,11 @@ export class Editor {
     }
 
     private initActions(): void {
+        // The game swaps Control for Command on a Mac for copy, cut and paste.
+        const mac = /Mac|iPhone|iPad/.test(navigator.platform)
+        const ctrl = mac ? { command: true } : { control: true }
+        const startTool = (tool: 'copy' | 'cut') => (): boolean =>
+            !Dialog.anyOpen() && G.BPC.startTool(tool)
         G.actions = new ActionRegistry({
             // NONE -> PAN
             pan: {
@@ -782,6 +792,23 @@ export class Editor {
                     onPress: () => G.BPC.enterDeleteMode(),
                     onRelease: () => G.BPC.exitDeleteMode(),
                 },
+            },
+            // The game's own tools. The next Left drag picks the buildings.
+            copy: {
+                trigger: { code: 'KeyC' },
+                modifiers: ctrl,
+                callbacks: { onPress: startTool('copy') },
+            },
+            cut: {
+                trigger: { code: 'KeyX' },
+                modifiers: ctrl,
+                callbacks: { onPress: startTool('cut') },
+            },
+            // False with nothing copied, so the page can paste from the clipboard.
+            paste: {
+                trigger: { code: 'KeyV' },
+                modifiers: ctrl,
+                callbacks: { onPress: () => !Dialog.anyOpen() && G.BPC.pasteCopied() },
             },
             // any -> SELECT; the swept entities stay selected after release
             selectGroup: {

@@ -112,8 +112,12 @@ export class WiresContainer extends Container {
         this.updateConnectedEntities(connection)
     }
 
-    public add(hash: string, connection: IDrawableConnection): void {
-        const sprite = this.getWireSprite(connection)
+    public add(
+        hash: string,
+        connection: IDrawableConnection,
+        reaches = this.reaches(connection)
+    ): void {
+        const sprite = this.getWireSprite(connection, reaches)
         this.addChild(sprite)
         this.connectionToSprite.set(hash, sprite)
     }
@@ -182,7 +186,7 @@ export class WiresContainer extends Container {
         return U.pointInCircle(loose.position, entity.position, entity.maxWireDistance)
     }
 
-    private getWireSprite(connection: IDrawableConnection): Sprite {
+    private getWireSprite(connection: IDrawableConnection, reaches: boolean): Sprite {
         const getWirePos = (cp: IConnectionPoint, color: string): IPoint => {
             if ('position' in cp) {
                 return {
@@ -204,7 +208,7 @@ export class WiresContainer extends Container {
             getWirePos(connection.cps[0], connection.color),
             getWirePos(connection.cps[1], connection.color),
             connection.color,
-            this.reaches(connection)
+            reaches
         )
     }
 }

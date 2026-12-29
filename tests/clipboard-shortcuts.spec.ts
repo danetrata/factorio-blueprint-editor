@@ -224,13 +224,8 @@ test('Ctrl+V does not touch the blueprint while ImportDialog is open', async ({ 
     expect(await importTextarea(page).inputValue()).toBe(typed)
 })
 
-test('Ctrl+V still replaces the blueprint when no dialog is open', async ({ page }) => {
-    /*
-        The control for the test above. Without it, a "fix" that stopped the
-        paste listener firing at all - or removed it - would pass everything
-        else in this file. Replace is what Ctrl+V has always done on the bare
-        canvas and this pins that it still does.
-    */
+test('Ctrl+V puts the string on the cursor and keeps the blueprint', async ({ page }) => {
+    // The control for the test above. As in the game, a paste never replaces.
     await loadBlueprint(page, ONE_CHEST)
     await seedClipboard(page, FIVE_CHESTS)
     await focusCanvasByClicking(page)
@@ -238,10 +233,8 @@ test('Ctrl+V still replaces the blueprint when no dialog is open', async ({ page
 
     await page.keyboard.press('ControlOrMeta+v')
 
-    await expect
-        .poll(() => page.evaluate(() => window.__fbe_test.entityContainerCount()))
-        .toBe(FIVE_CHESTS_COUNT)
-    expect(await loadedEntityCount(page)).toBe(FIVE_CHESTS_COUNT)
+    await expect.poll(() => page.evaluate(() => window.__fbe_test.editorMode())).toBe('PAINT')
+    expect(await loadedEntityCount(page)).toBe(ONE_CHEST_COUNT)
 })
 
 test('Ctrl+C does not touch the clipboard while ImportDialog is open', async ({ page }) => {
@@ -273,30 +266,16 @@ test('Ctrl+C does not touch the clipboard while ImportDialog is open', async ({ 
     expect(await page.evaluate(() => window.__fbe_test.openDialogCount())).toBe(1)
 })
 
-test('Ctrl+C still copies the blueprint string when no dialog is open', async ({ page }) => {
-    /*
-        The control for the test above, and the same argument: a fix that
-        broke the copy listener outright passes the gated test.
-
-        Seeded with a sentinel that is not a blueprint string, so "the
-        clipboard changed" and "the clipboard holds this blueprint" are two
-        separate things and the assertion below is the second one.
-    */
+test('Ctrl+C takes the copy tool and leaves the clipboard alone', async ({ page }) => {
     const SENTINEL = 'not-a-blueprint-string'
-
     await loadBlueprint(page, ONE_CHEST)
     await seedClipboard(page, SENTINEL)
     await focusCanvasByClicking(page)
-    expect(await page.evaluate(() => window.__fbe_test.openDialogCount())).toBe(0)
 
     await page.keyboard.press('ControlOrMeta+c')
+    await page.waitForTimeout(NOTHING_HAPPENS_MS)
 
-    // `exportString` encodes and then writes, both async, so this is polled
-    // rather than read once.
-    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).not.toBe(SENTINEL)
-
-    const written = await page.evaluate(() => navigator.clipboard.readText())
-    expect(decodeBlueprintString(written).blueprint.entities).toHaveLength(ONE_CHEST_COUNT)
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(SENTINEL)
 })
 
 test('a clipboard shortcut pressed before startup finishes does nothing at all', async ({

@@ -15,7 +15,7 @@ import G from '../common/globals'
 import { Tile } from '../core/Tile'
 import { Entity } from '../core/Entity'
 import { Blueprint } from '../core/Blueprint'
-import { IConnection, WireConnections } from '../core/WireConnections'
+import { IConnection, IOutsideWires, WireConnections } from '../core/WireConnections'
 import { GroupRelocation } from '../core/PositionGrid'
 import { Turn } from '../core/turn'
 import { stepZoom, WheelZoom } from '../core/zoomLevels'
@@ -98,6 +98,13 @@ function maxTextureSize(): number {
 
 export class BlueprintContainer extends Container {
     private static _moveSpeed = 10
+    /** The last copy. Static, so a copy can go into another blueprint. */
+    private static copied: Entity[] = []
+    /** The wires a cut left behind, which each paste of the cut connects. */
+    private static copiedOutsideWires: IOutsideWires | undefined
+    /** The tool in hand, which turns the next Left drag into its sweep. */
+    private tool: 'copy' | 'cut' | undefined
+    private cutting = false
     private static _gridColor = 0x303030
     private static _gridPattern = GridPattern.GRID
     private static _limitWireReach = true
@@ -339,6 +346,10 @@ export class BlueprintContainer extends Container {
                 this.viewport.translateBy(e.movement.x, e.movement.y)
             },
             panStart: (): boolean => {
+                if (this.tool) {
+                    this.cutting = this.tool === 'cut'
+                    return this.tool === 'copy' ? this.enterCopyMode() : this.enterDeleteMode()
+                }
                 /*
                     First, because it cannot be a sibling action: `pan` is the
                     first plain-Left, zero-modifier action registered, and
@@ -357,6 +368,8 @@ export class BlueprintContainer extends Container {
                 return false
             },
             panEnd: (): void => {
+                this.exitCopyMode()
+                this.exitDeleteMode()
                 if (this.mode === EditorMode.MOVE) {
                     this.exitMoveMode()
                     return
@@ -469,6 +482,8 @@ export class BlueprintContainer extends Container {
 
         let remove = false
         this.mineStart = (): boolean => {
+            // A right-click puts the tool away and removes nothing.
+            if (this.putToolAway()) return true
             // A right-click mid-drag puts the selection back where it was.
             if (this.mode === EditorMode.MOVE) {
                 this.exitMoveMode(true)
@@ -723,14 +738,28 @@ export class BlueprintContainer extends Container {
         this.emit('mode', mode)
     }
 
+    private get heldOutsideWires(): IOutsideWires | undefined {
+        return this.paintContainer instanceof PaintBlueprintContainer
+            ? this.paintContainer.outsideWires
+            : undefined
+    }
+
+    /** How many wires to outside buildings the cursor shows. See tests/cut-wires.spec.ts. */
+    public get outsideWirePreviews(): number {
+        return this.paintContainer instanceof PaintBlueprintContainer
+            ? this.paintContainer.outsideWirePreviews
+            : 0
+    }
+
     public rotate(ccw: boolean): void {
         if (this.mode === EditorMode.EDIT) {
             this.hovered.entity.rotate(ccw, true)
         } else if (this.mode === EditorMode.PAINT) {
             if (this.painting.canFlipOrRotateByCopying()) {
                 const copies = this.painting.rotatedEntities(ccw)
+                const outside = this.heldOutsideWires
                 this.painting.destroy()
-                this.spawnPaintContainer(copies, 0)
+                this.spawnPaintContainer(copies, 0, undefined, outside)
             } else {
                 this.painting.rotate(ccw)
             }
@@ -748,8 +777,9 @@ export class BlueprintContainer extends Container {
         if (this.mode === EditorMode.PAINT && this.painting.canFlipOrRotateByCopying()) {
             try {
                 const copies = this.painting.flippedEntities(vertical)
+                const outside = this.heldOutsideWires
                 this.painting.destroy()
-                this.spawnPaintContainer(copies, 0)
+                this.spawnPaintContainer(copies, 0, undefined, outside)
             } catch (e) {
                 if (e instanceof IllegalFlipError) {
                     G.logger({ text: e.message, type: 'warning' })
@@ -761,6 +791,7 @@ export class BlueprintContainer extends Container {
     }
 
     public pipette(): void {
+        if (this.putToolAway()) return
         /*
             Mid-drag, Q means "put it back," same as right-click and Escape -
             not "pipette whatever happens to be under the pointer," which
@@ -851,6 +882,46 @@ export class BlueprintContainer extends Container {
         }
     }
 
+    /** Takes a tool in hand. False while a sweep or a drag is under way. */
+    public startTool(tool: 'copy' | 'cut'): boolean {
+        if (this.mode === EditorMode.PAINT) this.painting.destroy()
+        if (this.mode !== EditorMode.NONE && this.mode !== EditorMode.EDIT) return false
+        this.tool = tool
+        this.cursor = 'crosshair'
+        return true
+    }
+
+    private putToolAway(): boolean {
+        if (!this.tool) return false
+        this.exitCopyMode(true)
+        this.exitDeleteMode(true)
+        this.tool = undefined
+        this.cursor = this.mode === EditorMode.NONE ? 'inherit' : 'pointer'
+        return true
+    }
+
+    private rememberCopy(): boolean {
+        if (!(this.paintContainer instanceof PaintBlueprintContainer)) return false
+        BlueprintContainer.copied = this.paintContainer.copies
+        BlueprintContainer.copiedOutsideWires = this.paintContainer.outsideWires
+        return true
+    }
+
+    /** Puts the last copy on the cursor. False when nothing was copied yet. */
+    public pasteCopied(): boolean {
+        if (BlueprintContainer.copied.length === 0) return false
+        if (this.mode !== EditorMode.NONE && this.mode !== EditorMode.EDIT) {
+            if (this.mode !== EditorMode.PAINT) return true
+        }
+        this.spawnPaintContainer(
+            BlueprintContainer.copied,
+            0,
+            undefined,
+            BlueprintContainer.copiedOutsideWires
+        )
+        return true
+    }
+
     public enterCopyMode(): boolean {
         if (this.mode === EditorMode.COPY) return false
         if (this.mode === EditorMode.PAINT) this.painting.destroy()
@@ -882,6 +953,7 @@ export class BlueprintContainer extends Container {
 
         if (!cancel && this.copyModeEntities.length !== 0) {
             this.spawnPaintContainer(this.copyModeEntities)
+            this.rememberCopy()
         }
         for (const e of this.copyModeEntities) {
             EntityContainer.containerOf(e.entityNumber).cursorBox = undefined
@@ -922,10 +994,19 @@ export class BlueprintContainer extends Container {
             for (const e of this.deleteModeEntities) {
                 EntityContainer.containerOf(e.entityNumber).cursorBox = undefined
             }
-        } else {
-            this.bp.removeEntities(this.deleteModeEntities)
+        } else if (this.deleteModeEntities.length !== 0) {
+            // The cursor takes its own copy before the originals go.
+            if (this.cutting) {
+                const outside = this.bp.wireConnections.getOutsideWires(this.deleteModeEntities)
+                this.spawnPaintContainer(this.deleteModeEntities, 0, undefined, outside)
+            }
+            if (!this.cutting || this.rememberCopy()) {
+                this.bp.removeEntities(this.deleteModeEntities)
+            }
+            this.putToolAway()
         }
 
+        this.cutting = false
         this.deleteModeEntities = []
     }
 
@@ -962,6 +1043,7 @@ export class BlueprintContainer extends Container {
      * settled selection clear. False when there was nothing of the kind to do.
      */
     public escape(): boolean {
+        if (this.putToolAway()) return true
         if (this.mode === EditorMode.MOVE) {
             this.exitMoveMode(true)
             return true
@@ -1397,7 +1479,7 @@ export class BlueprintContainer extends Container {
             this.hovered.pointerOutEventHandler()
             this.hoverContainer = undefined
             this.setMode(EditorMode.NONE)
-            this.cursor = 'inherit'
+            this.cursor = this.tool ? 'crosshair' : 'inherit'
             this.updateCopyCursorBox()
         }
 
@@ -1425,7 +1507,7 @@ export class BlueprintContainer extends Container {
         if (eC && this.mode === EditorMode.NONE) {
             this.hoverContainer = eC
             this.setMode(EditorMode.EDIT)
-            this.cursor = 'pointer'
+            this.cursor = this.tool ? 'crosshair' : 'pointer'
             eC.pointerOverEventHandler()
             this.updateCopyCursorBox()
         }
@@ -1776,8 +1858,10 @@ export class BlueprintContainer extends Container {
     public spawnPaintContainer(
         itemNameOrEntities: string | Entity[],
         direction = 0,
-        quality?: string
+        quality?: string,
+        outsideWires?: IOutsideWires
     ): void {
+        this.tool = undefined
         if (this.mode === EditorMode.PAINT) {
             this.painting.destroy()
         }
@@ -1817,7 +1901,7 @@ export class BlueprintContainer extends Container {
                 }
             } else {
                 this.paintContainer = this.entityPaintSlot.addChild(
-                    new PaintBlueprintContainer(this, itemNameOrEntities)
+                    new PaintBlueprintContainer(this, itemNameOrEntities, outsideWires)
                 )
             }
         } catch (e) {

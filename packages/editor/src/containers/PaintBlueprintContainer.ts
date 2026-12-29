@@ -1,16 +1,24 @@
 import { Entity } from '../core/Entity'
 import { Blueprint } from '../core/Blueprint'
+import { IOutsideWire, IOutsideWires, WireConnections } from '../core/WireConnections'
+import util from '../common/util'
 import { EntitySprite } from './EntitySprite'
 import { PaintContainer } from './PaintContainer'
 import { PaintBlueprintEntityContainer } from './PaintBlueprintEntityContainer'
 import { BlueprintContainer } from './BlueprintContainer'
+import { IPoint } from '../types'
 
 export class PaintBlueprintContainer extends PaintContainer<EntitySprite> {
     private readonly bp: Blueprint
     private readonly entities = new Map<Entity, PaintBlueprintEntityContainer>()
 
-    public constructor(bpc: BlueprintContainer, entities: Entity[]) {
+    /** Only a cut has these. The game drops them on a copy. */
+    public readonly outsideWires: IOutsideWires | undefined
+    private previewedWires: string[] = []
+
+    public constructor(bpc: BlueprintContainer, entities: Entity[], outsideWires?: IOutsideWires) {
         super(bpc, 'blueprint')
+        this.outsideWires = outsideWires
 
         const minX = entities.reduce(
             (min, e) => Math.min(min, e.position.x - e.size.x / 2),
@@ -63,7 +71,44 @@ export class PaintBlueprintContainer extends PaintContainer<EntitySprite> {
         this.moveAtCursor()
     }
 
+    /** The outside wires that reach from here, each with where its cut end is. */
+    private reachingOutsideWires(): { wire: IOutsideWire; inside: Entity; position: IPoint }[] {
+        if (this.outsideWires?.bp !== this.bpc.bp) return []
+        return this.outsideWires.wires.flatMap(wire => {
+            const inside = this.bp.entities.get(wire.inside.entityNumber)
+            const outside = this.bpc.bp.entities.get(wire.outside.entityNumber)
+            if (inside === undefined || outside === undefined) return []
+            // A fast replace keeps the number and can lose the connection point.
+            if (!outside.getWireConnectionPoint(wire.color, wire.outside.entitySide)) return []
+            const position = util.sumprod(1 / 32, this.position, inside.position)
+            if (!WireConnections.reaches(inside, outside, position)) return []
+            return [{ wire, inside, position }]
+        })
+    }
+
+    private clearOutsideWires(): void {
+        for (const hash of this.previewedWires) this.bpc.wiresContainer.remove(hash)
+        this.previewedWires = []
+    }
+
+    private drawOutsideWires(): void {
+        this.clearOutsideWires()
+        for (const { wire, inside, position } of this.reachingOutsideWires()) {
+            const point = inside.getWireConnectionPoint(wire.color, wire.inside.entitySide)
+            if (!point) continue
+            const hash = `outside-wire-${this.previewedWires.length}`
+            const end = { position: { x: position.x + point[0], y: position.y + point[1] } }
+            this.bpc.wiresContainer.add(hash, { color: wire.color, cps: [wire.outside, end] }, true)
+            this.previewedWires.push(hash)
+        }
+    }
+
+    public get outsideWirePreviews(): number {
+        return this.previewedWires.length
+    }
+
     public hide(): void {
+        this.clearOutsideWires()
         this.bpc.underlayContainer.deactivateActiveAreas()
         super.hide()
     }
@@ -73,16 +118,23 @@ export class PaintBlueprintContainer extends PaintContainer<EntitySprite> {
             for (const [e] of this.entities) {
                 this.bpc.underlayContainer.activateRelatedAreas(e.name)
             }
+            this.drawOutsideWires()
         }
         super.show()
     }
 
     public destroy(): void {
+        this.clearOutsideWires()
         this.bpc.underlayContainer.deactivateActiveAreas()
         for (const [, c] of this.entities) {
             c.destroy()
         }
         super.destroy()
+    }
+
+    /** This container's own entities, which outlive the ones they came from. */
+    public get copies(): Entity[] {
+        return [...this.entities.keys()]
     }
 
     public override getItemName(): string {
@@ -163,6 +215,7 @@ export class PaintBlueprintContainer extends PaintContainer<EntitySprite> {
         for (const [, c] of this.entities) {
             c.moveAtCursor()
         }
+        this.drawOutsideWires()
     }
 
     protected override redraw(): void {}
@@ -211,6 +264,16 @@ export class PaintBlueprintContainer extends PaintContainer<EntitySprite> {
                 oldEntIDToNewEntID,
                 existing
             )
+
+            for (const { wire } of this.reachingOutsideWires()) {
+                const { entityNumber } = wire.inside
+                const placed = oldEntIDToNewEntID.get(entityNumber) ?? existing.get(entityNumber)
+                if (placed === undefined) continue
+                this.bpc.bp.wireConnections.create({
+                    color: wire.color,
+                    cps: [{ ...wire.inside, entityNumber: placed }, { ...wire.outside }],
+                })
+            }
         })
     }
 
